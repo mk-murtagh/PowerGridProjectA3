@@ -1,4 +1,4 @@
-package edu.gatech.streamingwars;
+package edu.gatech.powergrid;
 
 import java.util.List;
 import org.springframework.data.repository.CrudRepository;

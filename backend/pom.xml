@@ -9,9 +9,9 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>edu.gatech</groupId>
-	<artifactId>streamingwars</artifactId>
+	<artifactId>powergrid</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>streamingwars</name>
+	<name>powergrid</name>
 	<description>Example web service</description>
 
 	<properties>

@@ -1,4 +1,4 @@
-package edu.gatech.streamingwars;
+package edu.gatech.powergrid;
 
 import java.util.Random;
 import java.util.List;

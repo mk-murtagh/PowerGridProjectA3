@@ -1,4 +1,4 @@
-package edu.gatech.streamingwars;
+package edu.gatech.powergrid;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
