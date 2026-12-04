@@ -1,7 +1,9 @@
-package edu.gatech.powergrid;
+package edu.gatech.powergrid.repository;
 
 import java.util.List;
 import org.springframework.data.repository.CrudRepository;
+
+import edu.gatech.powergrid.model.RandomNumber;
 
 // By extending the CrudRepository, spring will generate queries for RandomNumberRepository
 // that can be used when injected into our codebase

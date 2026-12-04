@@ -1,4 +1,4 @@
-package edu.gatech.powergrid;
+package edu.gatech.powergrid.model;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
