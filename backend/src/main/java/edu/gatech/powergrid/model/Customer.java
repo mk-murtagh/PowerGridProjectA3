@@ -19,6 +19,8 @@ public class Customer {
     private double powerUsage;
     private double amountDue;
 
+    public Customer() {}
+    
     public Customer(int accountNumber, int transformerId, String name, String type, int x, int y, Double customRate, double powerUsage, double amountDue) {
         this.accountNumber = accountNumber;
         this.transformerId = transformerId;

@@ -14,6 +14,8 @@ public class Employee {
     private String startDate;
     private double hourlyWage;
     
+    public Employee() {}
+    
     /* 
     private List<EquipmentIssues> equipmentIssues;
 
