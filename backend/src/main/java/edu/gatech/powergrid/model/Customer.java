@@ -46,6 +46,18 @@ public class Customer {
         return this.amountDue;
     }
 
+    public int getX() {
+        return x;
+    }
+
+    public int getY() {
+        return y;
+    }
+
+    public int getTransformerId() {
+        return transformerId;
+    }
+
     public void requestPower(double kWh) {
         this.powerUsage += kWh;
     }
@@ -59,5 +71,10 @@ public class Customer {
         // change this to actual transformer object later
         this.transformerId = newTransformerId;
         return true; 
+    }
+
+    public void disconnectTransformer() {
+        // -1 defined as disconnected from any transformer
+        this.transformerId = -1;
     }
 }
