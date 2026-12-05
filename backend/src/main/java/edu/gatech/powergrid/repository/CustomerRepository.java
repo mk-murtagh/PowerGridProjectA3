@@ -8,7 +8,3 @@ import edu.gatech.powergrid.model.Customer;
 public interface CustomerRepository extends CrudRepository<Customer, Integer> {
     
 }
-
-
-//ActivityRecord
-//Activity Log
