@@ -6,5 +6,5 @@ import edu.gatech.powergrid.model.Customer;
 
 @Repository 
 public interface CustomerRepository extends CrudRepository<Customer, Integer> {
-    
+    long countByTransformerId(int transformerId);
 }
