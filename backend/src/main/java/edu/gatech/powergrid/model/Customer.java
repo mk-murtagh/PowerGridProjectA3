@@ -10,6 +10,7 @@ public class Customer {
     @Id 
     private int accountNumber;
 
+    private int companyId;
     private int transformerId;
     private String name;
     private String type;
@@ -21,8 +22,9 @@ public class Customer {
 
     public Customer() {}
     
-    public Customer(int accountNumber, int transformerId, String name, String type, int x, int y, Double customRate, double powerUsage, double amountDue) {
+    public Customer(int accountNumber, int companyId, int transformerId, String name, String type, int x, int y, Double customRate, double powerUsage, double amountDue) {
         this.accountNumber = accountNumber;
+        this.companyId = companyId;
         this.transformerId = transformerId;
         this.name = name;
         this.type = type;
@@ -37,9 +39,12 @@ public class Customer {
         this.powerUsage += usagekWh;
     }
 
-    public double calculateBill() {
-        this.amountDue += this.powerUsage * this.customRate; 
-        return this.amountDue;
+    public double calculateBill(double standardRate) {
+        double rate = (customRate != null) ? customRate : standardRate;
+        double bill = powerUsage * rate;
+        amountDue += bill;
+        powerUsage = 0;
+        return bill;
     }
 
     public double getAmountDue() {
@@ -58,8 +63,28 @@ public class Customer {
         return transformerId;
     }
 
-    public void requestPower(double kWh) {
-        this.powerUsage += kWh;
+    public int getCompanyId() {
+        return companyId;
+    }
+
+    public int getAccountNumber() {
+        return accountNumber;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getType() {
+        return type;
+    }
+
+    public Double getCustomRate() {
+        return customRate;
+    }
+
+    public double getPowerUsage() {
+        return powerUsage;
     }
 
     public void updateCustomRate(Double newRate) {

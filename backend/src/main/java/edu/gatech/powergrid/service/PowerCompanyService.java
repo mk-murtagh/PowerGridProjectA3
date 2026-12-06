@@ -4,11 +4,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import edu.gatech.powergrid.model.Customer;
+import edu.gatech.powergrid.model.Employee;
+import edu.gatech.powergrid.model.EquipmentIssue;
 import edu.gatech.powergrid.model.PowerCompany;
 import edu.gatech.powergrid.model.PowerPlant;
 import edu.gatech.powergrid.model.Substation;
 import edu.gatech.powergrid.model.Transformer;
 import edu.gatech.powergrid.repository.CustomerRepository;
+import edu.gatech.powergrid.repository.EmployeeRepository;
+import edu.gatech.powergrid.repository.EquipmentIssueRepository;
 import edu.gatech.powergrid.repository.PowerCompanyRepository;
 import edu.gatech.powergrid.repository.PowerPlantRepository;
 import edu.gatech.powergrid.repository.SubstationRepository;
@@ -21,27 +25,33 @@ public class PowerCompanyService {
     private final SubstationRepository substations;
     private final TransformerRepository transformers;
     private final CustomerRepository customers;
+    private final EmployeeRepository employees;
+    private final EquipmentIssueRepository equipmentIssues;
 
     public PowerCompanyService(PowerCompanyRepository companies,
                                PowerPlantRepository plants,
                                SubstationRepository substations,
                                TransformerRepository transformers,
-                               CustomerRepository customers) {
+                               CustomerRepository customers,
+                               EmployeeRepository employees,
+                               EquipmentIssueRepository equipmentIssues) {
         this.companies = companies;
         this.plants = plants;
         this.substations = substations;
         this.transformers = transformers;
         this.customers = customers;
+        this.employees = employees;
+        this.equipmentIssues = equipmentIssues;
     }
 
     // create structure of company (plants, substations, transformers)
 
     @Transactional
-    public boolean createPlant(int companyId, int plantId, int x, int y, double buildCost, double maintenanceCost) {
+    public boolean createPlant(int companyId, int plantId, int x, int y, double buildCost, double generationCostPerKWh) {
         if (!companies.existsById(companyId) || plants.existsById(plantId)) {
             return false;
         }
-        plants.save(new PowerPlant(plantId, companyId, x, y, buildCost, maintenanceCost));
+        plants.save(new PowerPlant(plantId, companyId, x, y, buildCost, generationCostPerKWh));
         addCostToCompany(companyId, buildCost);
         return true;
     }
@@ -98,11 +108,30 @@ public class PowerCompanyService {
     }
 
     @Transactional
+    public boolean addCustomer(int companyId, int accountNumber, String name, String type, int x, int y, Double customRate) {
+        if (!companies.existsById(companyId) || customers.existsById(accountNumber)) {
+            return false;
+        }
+        customers.save(new Customer(accountNumber, companyId, -1, name, type, x, y, customRate, 0, 0));
+        return true;
+    }
+
+    @Transactional
+    public boolean hireEmployee(int companyId, int employeeId, String name, String startDate, double hourlyWage) {
+        if (!companies.existsById(companyId) || employees.existsById(employeeId)) {
+            return false;
+        }
+        employees.save(new Employee(employeeId, companyId, name, startDate, hourlyWage));
+        return true;
+    }
+
+    @Transactional
     public boolean addCustomerToTransformer(int accountNumber, int transformerId) {
         Customer customer = customers.findById(accountNumber).orElse(null);
         Transformer transformer = transformers.findById(transformerId).orElse(null);
         if (customer == null || transformer == null || !transformerHasRoom(transformerId)
-                || Transformer.calculateDistance(transformer.getX(), transformer.getY(), customer.getX(), customer.getY()) > Transformer.MAX_CUSTOMER_DISTANCE) {
+                || Transformer.calculateDistance(transformer.getX(), transformer.getY(), customer.getX(), customer.getY()) > Transformer.MAX_CUSTOMER_DISTANCE
+                || companyOfTransformer(transformer) != customer.getCompanyId()) {
             return false;
         }
         customer.changeSource(transformerId);
@@ -149,7 +178,7 @@ public class PowerCompanyService {
     }
 
     @Transactional
-    public boolean deliverPower(int accountNumber, double kWh) {
+    public boolean requestPower(int accountNumber, double kWh) {
         Customer customer = customers.findById(accountNumber).orElse(null);
         if (customer == null || kWh <= 0) {
             return false;
@@ -173,6 +202,74 @@ public class PowerCompanyService {
         return true;
     }
 
+    @Transactional
+    public boolean createEquipmentIssue(int companyId, int issueId, EquipmentIssue.EquipmentType equipmentType,
+                                        int equipmentId, double hoursRequired, double materialCost) {
+        if (!companies.existsById(companyId) || equipmentIssues.existsById(issueId)) {
+            return false;
+        }
+        equipmentIssues.save(new EquipmentIssue(issueId, companyId, equipmentType, equipmentId, hoursRequired, materialCost));
+        return true;
+    }
+
+    @Transactional
+    public boolean dispatchEmployee(int issueId, int employeeId) {
+        EquipmentIssue issue = equipmentIssues.findById(issueId).orElse(null);
+        Employee employee = employees.findById(employeeId).orElse(null);
+        if (issue == null || employee == null || issue.isResolved()
+                || employee.getCompanyId() != issue.getCompanyId()) {
+            return false;
+        }
+        issue.assignEmployee(employeeId);
+        equipmentIssues.save(issue);
+        return true;
+    }
+
+    @Transactional
+    public boolean resolveIssue(int issueId) {
+        EquipmentIssue issue = equipmentIssues.findById(issueId).orElse(null);
+        if (issue == null || issue.isResolved()) {
+            return false;
+        }
+        Employee employee = employees.findById(issue.getEmployeeId()).orElse(null);
+        if (employee == null) {
+            return false;
+        }
+        addCostToCompany(issue.getCompanyId(), issue.recordRepairCost(employee));
+        issue.resolveIssue();
+        equipmentIssues.save(issue);
+        return true;
+    }
+
+    @Transactional
+    public boolean chargeBillingCycle(int companyId) {
+        PowerCompany company = companies.findById(companyId).orElse(null);
+        if (company == null) {
+            return false;
+        }
+        double total = 0;
+        for (PowerPlant plant : plants.findByCompanyId(companyId)) {
+            total += plant.chargeGenerationCost();
+            plants.save(plant);
+            for (Substation substation : substations.findByPlantId(plant.getPlantId())) {
+                total += substation.recordMaintenanceCost();
+                for (Transformer transformer : transformers.findBySubstationId(substation.getSubstationId())) {
+                    total += transformer.recordMaintenanceCost();
+                }
+            }
+        }
+        company.recordCost(total);
+
+        double revenue = 0;
+        for (Customer customer : customers.findByCompanyId(companyId)) {
+            revenue += customer.calculateBill(company.getStandardRate());
+            customers.save(customer);
+        }
+        company.recordRevenue(revenue);
+        companies.save(company);
+        return true;
+    }
+
     private boolean plantHasRoom(int plantId) {
         return substations.countByPlantId(plantId) < PowerPlant.MAX_SUBSTATIONS;
     }
@@ -189,5 +286,10 @@ public class PowerCompanyService {
         PowerCompany company = companies.findById(companyId).orElseThrow();
         company.recordCost(amount);
         companies.save(company);
+    }
+
+    private int companyOfTransformer(Transformer transformer) {
+        Substation substation = substations.findById(transformer.getSubstationId()).orElseThrow();
+        return plants.findById(substation.getPlantId()).orElseThrow().getCompanyId();
     }
 }

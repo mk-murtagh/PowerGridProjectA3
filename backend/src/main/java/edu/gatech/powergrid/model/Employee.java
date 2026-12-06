@@ -10,11 +10,20 @@ public class Employee {
     @Id 
     private int employeeId;
 
+    private int companyId;
     private String name;
     private String startDate;
     private double hourlyWage;
     
     public Employee() {}
+
+    public Employee(int employeeId, int companyId, String name, String startDate, double hourlyWage) {
+        this.employeeId = employeeId;
+        this.companyId = companyId;
+        this.name = name;
+        this.startDate = startDate;
+        this.hourlyWage = hourlyWage;
+    }
     
     /* 
     private List<EquipmentIssues> equipmentIssues;
@@ -26,5 +35,25 @@ public class Employee {
 
     public double calculateLaborCost(double hoursWorked) {
         return hoursWorked * this.hourlyWage;
+    }
+
+    public int getCompanyId() {
+        return companyId;
+    }
+
+    public int getEmployeeId() {
+        return employeeId;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getStartDate() {
+        return startDate;
+    }
+
+    public double getHourlyWage() {
+        return hourlyWage;
     }
 }
