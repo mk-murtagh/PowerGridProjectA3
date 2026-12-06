@@ -2,20 +2,32 @@ package edu.gatech.powergrid.model;
 
 import java.util.Objects;
 
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+
+@Entity
 public class EquipmentIssue {
     public enum EquipmentType {
         POWER_PLANT, SUBSTATION, TRANSFORMER
     }
 
-    private final int issueId;
-    private final EquipmentType equipmentType;
-    private final int equipmentId;
-    private final double hoursRequired;
-    private final double materialCost;
-    private Employee assignedEmployee;
+    @Id
+    private int issueId;
+
+    private int companyId;
+    @Enumerated(EnumType.STRING)
+    private EquipmentType equipmentType;
+    private int equipmentId;
+    private double hoursRequired;
+    private double materialCost;
+    private int employeeId = -1;
     private boolean resolved;
 
-    public EquipmentIssue(int issueId, EquipmentType equipmentType, int equipmentId,
+    public EquipmentIssue() {}
+
+    public EquipmentIssue(int issueId, int companyId, EquipmentType equipmentType, int equipmentId,
                           double hoursRequired, double materialCost) {
         if (!Double.isFinite(hoursRequired) || hoursRequired < 0
                 || !Double.isFinite(materialCost) || materialCost < 0) {
@@ -24,6 +36,7 @@ public class EquipmentIssue {
         }
 
         this.issueId = issueId;
+        this.companyId = companyId;
         this.equipmentType = Objects.requireNonNull(equipmentType, "Equipment type is required.");
         this.equipmentId = equipmentId;
         this.hoursRequired = hoursRequired;
@@ -34,6 +47,10 @@ public class EquipmentIssue {
         return issueId;
     }
 
+    public int getCompanyId() {
+        return companyId;
+    }
+
     public EquipmentType getEquipmentType() {
         return equipmentType;
     }
@@ -42,12 +59,20 @@ public class EquipmentIssue {
         return equipmentId;
     }
 
-    public void assignEmployee(Employee employee) {
-        assignedEmployee = employee;
+    public void assignEmployee(int employeeId) {
+        this.employeeId = employeeId;
     }
 
-    public Employee getAssignedEmployee() {
-        return assignedEmployee;
+    public int getEmployeeId() {
+        return employeeId;
+    }
+
+    public double getHoursRequired() {
+        return hoursRequired;
+    }
+
+    public double getMaterialCost() {
+        return materialCost;
     }
 
     public double recordRepairCost(Employee employee) {

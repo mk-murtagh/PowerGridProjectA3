@@ -15,18 +15,19 @@ public class PowerPlant {
     private int x;
     private int y;
     private double buildCost;
-    private double maintenanceCost;
+    private double generationCostPerKWh;
+    // kWh produced since the last billing cycle was charged
     private double powerProduced;
 
     public PowerPlant() {}
 
-    public PowerPlant(int plantId, int companyId, int x, int y, double buildCost, double maintenanceCost) {
+    public PowerPlant(int plantId, int companyId, int x, int y, double buildCost, double generationCostPerKWh) {
         this.plantId = plantId;
         this.companyId = companyId;
         this.x = x;
         this.y = y;
         this.buildCost = buildCost;
-        this.maintenanceCost = maintenanceCost;
+        this.generationCostPerKWh = generationCostPerKWh;
     }
 
     public void producePower(double amount) {
@@ -37,8 +38,10 @@ public class PowerPlant {
         producePower(powerToSend);
     }
 
-    public double recordGenerationCost() {
-        return powerProduced * maintenanceCost;
+    public double chargeGenerationCost() {
+        double cost = powerProduced * generationCostPerKWh;
+        powerProduced = 0;
+        return cost;
     }
 
     public int getPlantId() {
@@ -61,8 +64,8 @@ public class PowerPlant {
         return buildCost;
     }
 
-    public double getMaintenanceCost() {
-        return maintenanceCost;
+    public double getGenerationCostPerKWh() {
+        return generationCostPerKWh;
     }
 
     public double getPowerProduced() {
