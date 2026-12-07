@@ -1,20 +1,26 @@
 package edu.gatech.powergrid.model;
 
-import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 
-public class ActivityLog {
-    private List<ActivityRecord> activityRecords = new ArrayList<>();
-    private int nextRecordId = 1;
+import org.springframework.stereotype.Service;
 
-    public void logActivity(String activity, int userId, String timestamp) {
-        ActivityRecord newRecord = new ActivityRecord(activity, userId, timestamp);
-        activityRecords.add(newRecord);
-        nextRecordId++;
+import edu.gatech.powergrid.repository.ActivityRecordRepository;
+
+@Service
+public class ActivityLog {
+    private final ActivityRecordRepository records;
+
+    public ActivityLog(ActivityRecordRepository records) {
+        this.records = records;
     }
 
-    // add filters so only certain users can read activity logs
-    public List<ActivityRecord> getActivityRecords() {
-        return activityRecords;
+    public void logActivity(int companyID, int userId, String activity) {
+        ActivityRecord newRecord = new ActivityRecord(companyID, userId, activity, Instant.now().toString());
+        records.save(newRecord);
+    }
+
+    public List<ActivityRecord> getActivityRecords(int companyId) {
+        return records.findByCompanyIdOrderByRecordIdDesc(companyId);
     }
 }

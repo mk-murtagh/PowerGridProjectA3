@@ -47,10 +47,10 @@ function values(fields: Field[], data: FormData): Record<string, string | number
 }
 
 // Most controller actions return HTTP 200 with no body. Only Company returns JSON.
-async function send(path: string, method: 'POST' | 'PUT', body?: object): Promise<unknown> {
+async function send(path: string, method: 'POST' | 'PUT', userId: number, body?: object): Promise<unknown> {
   const response = await fetch('http://localhost:8080/api' + path, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { 'X-User-Id': String(userId), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await response.text();
@@ -62,7 +62,7 @@ async function send(path: string, method: 'POST' | 'PUT', body?: object): Promis
   return result;
 }
 
-function Dashboard({ username, onSignOut }: { username: string; onSignOut: () => void }) {
+function Dashboard({ user, onSignOut }: { user: { userId: number; username: string }; onSignOut: () => void }) {
   const [setupType, setSetupType] = useState('Company');
   const [issueAction, setIssueAction] = useState('Create Issue');
   const [actionMessage, setActionMessage] = useState('');
@@ -75,7 +75,7 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
     setBusy(true);
     setActionMessage('Submitting...');
     try {
-      const response = await send(path, method, body) as { longName?: string; companyId?: number };
+      const response = await send(path, method, user.userId, body) as { longName?: string; companyId?: number };
       setActionMessage(response.longName
         ? 'Created ' + response.longName + ' (ID ' + response.companyId + ').'
         : 'Action completed successfully.');
@@ -155,7 +155,7 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
 
   return <main className="card dashboard">
     <header className="dashboard-header">
-      <div><h1>Power Grid</h1><p>Signed in as {username}</p></div>
+      <div><h1>Power Grid</h1><p>Signed in as {user.username}</p></div>
       <button type="button" onClick={onSignOut}>Sign out</button>
     </header>
     <div className="dashboard-header">
@@ -213,7 +213,7 @@ function App() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
-  const [signedInUser, setSignedInUser] = useState('');
+  const [signedInUser, setSignedInUser] = useState<{ userId: number; username: string } | null>(null);
   const [message, setMessage] = useState('');
 
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
@@ -238,7 +238,7 @@ function App() {
         setConfirmPassword('');
         setMessage('Account created. You can now sign in.');
       } else {
-        setSignedInUser(result.username);
+        setSignedInUser({ userId: result.userId, username: result.username });
         setPassword('');
       }
     } catch {
@@ -246,7 +246,7 @@ function App() {
     }
   }
 
-  if (signedInUser) return <Dashboard username={signedInUser} onSignOut={() => setSignedInUser('')} />;
+  if (signedInUser) return <Dashboard user={signedInUser} onSignOut={() => setSignedInUser(null)} />;
 
   return <main className="card">
     <h1>Power Grid</h1>

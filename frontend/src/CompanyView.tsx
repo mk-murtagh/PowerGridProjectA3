@@ -9,6 +9,7 @@ type CompanyOverview = {
   customers: { accountNumber: number; name: string; type: string; transformerId: number; powerUsage: number; amountDue: number; customRate: number | null }[];
   employees: { employeeId: number; name: string; startDate: string; hourlyWage: number }[];
   issues: { issueId: number; equipmentType: string; equipmentId: number; employeeId: number; resolved: boolean }[];
+  activity: { recordId: number; userId: number; activity: string; timestamp: string }[];
 };
 
 function Table({ headings, rows }: { headings: string[]; rows: ReactNode[][] }) {
@@ -107,6 +108,11 @@ export default function CompanyView() {
       <Table headings={['ID', 'Equipment', 'Equipment ID', 'Employee', 'Status']}
         rows={overview.issues.map(i => [i.issueId, i.equipmentType, i.equipmentId,
           i.employeeId < 0 ? 'Unassigned' : i.employeeId, i.resolved ? 'Resolved' : 'Open'])} />
+
+      <h3>Activity</h3>
+      <Table headings={['When', 'User ID', 'Action']}
+        rows={overview.activity.map(record => [new Date(record.timestamp).toLocaleString(), record.userId, record.activity])} />
+        
     </>}
   </section>;
 }
