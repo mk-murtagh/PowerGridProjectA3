@@ -1,5 +1,6 @@
 import { useState, type SyntheticEvent } from 'react';
 import './App.css';
+import CompanyView from './CompanyView';
 
 type Field = { name: string; label: string; kind?: 'text' | 'number' | 'date' | 'select'; optional?: boolean };
 const n = (name: string, label: string): Field => ({ name, label });
@@ -55,7 +56,7 @@ async function send(path: string, method: 'POST' | 'PUT', body?: object): Promis
   const text = await response.text();
   let result: { message?: string; longName?: string; companyId?: number } = {};
   if (text) {
-    try { result = JSON.parse(text); } catch { /* Use HTTP status when the server returns non-JSON. */ }
+    try { result = JSON.parse(text); } catch { result.message = text; }
   }
   if (!response.ok) throw new Error(result.message || 'Request failed (HTTP ' + response.status + ').');
   return result;
@@ -66,6 +67,7 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
   const [issueAction, setIssueAction] = useState('Create Issue');
   const [actionMessage, setActionMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState<'actions' | 'view'>('actions');
 
   async function perform(event: SyntheticEvent<HTMLFormElement>, path: string, method: 'POST' | 'PUT', body?: object) {
     event.preventDefault();
@@ -156,6 +158,11 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
       <div><h1>Power Grid</h1><p>Signed in as {username}</p></div>
       <button type="button" onClick={onSignOut}>Sign out</button>
     </header>
+    <div className="dashboard-header">
+      <button type="button" onClick={() => setPage('actions')} aria-current={page === 'actions' ? 'page' : undefined}>Actions</button>
+      <button type="button" onClick={() => setPage('view')} aria-current={page === 'view' ? 'page' : undefined}>View company</button>
+    </div>
+    {page === 'view' ? <CompanyView /> : <>
     {actionMessage && <p className="dashboard-status" role="status">{actionMessage}</p>}
 
     <section className="dashboard-section">
@@ -197,6 +204,7 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
         </form>
       </div>
     </section>
+    </>}
   </main>;
 }
 

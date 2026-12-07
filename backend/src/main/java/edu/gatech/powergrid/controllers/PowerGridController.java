@@ -1,5 +1,6 @@
 package edu.gatech.powergrid.controllers;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -15,10 +16,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import edu.gatech.powergrid.model.Customer;
+import edu.gatech.powergrid.model.Employee;
 import edu.gatech.powergrid.model.EquipmentIssue;
 import edu.gatech.powergrid.model.PowerCompany;
+import edu.gatech.powergrid.model.PowerPlant;
+import edu.gatech.powergrid.model.Substation;
+import edu.gatech.powergrid.model.Transformer;
 import edu.gatech.powergrid.repository.CustomerRepository;
+import edu.gatech.powergrid.repository.EmployeeRepository;
+import edu.gatech.powergrid.repository.EquipmentIssueRepository;
 import edu.gatech.powergrid.repository.PowerCompanyRepository;
+import edu.gatech.powergrid.repository.PowerPlantRepository;
+import edu.gatech.powergrid.repository.SubstationRepository;
+import edu.gatech.powergrid.repository.TransformerRepository;
 import edu.gatech.powergrid.service.PowerCompanyService;
 import edu.gatech.powergrid.service.PowerGridService;
 
@@ -31,12 +41,26 @@ public class PowerGridController {
     private final PowerCompanyRepository companies;
     private final CustomerRepository customers;
 
+    private final PowerPlantRepository plants;
+    private final SubstationRepository substations;
+    private final TransformerRepository transformers;
+    private final EmployeeRepository employees;
+    private final EquipmentIssueRepository issues;
+
     public PowerGridController(PowerGridService grid, PowerCompanyService companyService,
-                               PowerCompanyRepository companies, CustomerRepository customers) {
+                               PowerCompanyRepository companies, CustomerRepository customers,
+                               PowerPlantRepository plants, SubstationRepository substations,
+                               TransformerRepository transformers, EmployeeRepository employees,
+                               EquipmentIssueRepository issues) {
         this.grid = grid;
         this.companyService = companyService;
         this.companies = companies;
         this.customers = customers;
+        this.plants = plants;
+        this.substations = substations;
+        this.transformers = transformers;
+        this.employees = employees;
+        this.issues = issues;
     }
 
     @PostMapping("/companies")
@@ -119,6 +143,57 @@ public class PowerGridController {
     public List<Customer> getCustomers(@PathVariable int companyId) {
         return customers.findByCompanyId(companyId);
     }
+
+    @GetMapping("/companies")
+    public List<PowerCompany> getCompanies() {
+        List<PowerCompany> result = new ArrayList<>();
+        companies.findAll().forEach(result::add);
+        return result;
+    }
+
+    @GetMapping("/companies/{companyId}/overview")
+    public ResponseEntity<CompanyOverview> getOverview(@PathVariable int companyId) {
+        PowerCompany company = companies.findById(companyId).orElse(null);
+        if (company == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        List<PowerPlant> companyPlants = plants.findByCompanyId(companyId);
+        List<Substation> companySubstations = new ArrayList<>();
+        List<Transformer> companyTransformers = new ArrayList<>();
+
+        for (PowerPlant plant : companyPlants) {
+            List<Substation> plantSubstations =
+                    substations.findByPlantId(plant.getPlantId());
+            companySubstations.addAll(plantSubstations);
+
+            for (Substation substation : plantSubstations) {
+                companyTransformers.addAll(
+                        transformers.findBySubstationId(substation.getSubstationId())
+                );
+            }
+        }
+
+        return ResponseEntity.ok(new CompanyOverview(
+                company,
+                companyPlants,
+                companySubstations,
+                companyTransformers,
+                customers.findByCompanyId(companyId),
+                employees.findByCompanyId(companyId),
+                issues.findByCompanyId(companyId)
+        ));
+    }
+
+    public record CompanyOverview(
+            PowerCompany company,
+            List<PowerPlant> plants,
+            List<Substation> substations,
+            List<Transformer> transformers,
+            List<Customer> customers,
+            List<Employee> employees,
+            List<EquipmentIssue> issues
+    ) {}
 
     private ResponseEntity<?> result(boolean ok, String message) {
         return ok ? ResponseEntity.ok().build() : fail(message);
