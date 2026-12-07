@@ -1,182 +1,213 @@
 import { useState, type SyntheticEvent } from 'react';
 import './App.css';
 
-const setupFields: Record<string, string[]> = {
-  Company: ['Company name', 'Short name', 'Standard rate'],
-  Plant: ['Company ID', 'Plant ID', 'X coordinate', 'Y coordinate', 'Build cost', 'Generation cost per kWh'],
-  Substation: ['Plant ID', 'Substation ID', 'X coordinate', 'Y coordinate', 'Build cost', 'Maintenance cost'],
-  Transformer: ['Substation ID', 'Transformer ID', 'X coordinate', 'Y coordinate', 'Install cost', 'Maintenance cost'],
-  Customer: ['Company ID', 'Account number', 'Name', 'Customer type', 'X coordinate', 'Y coordinate', 'Custom rate (optional)'],
-  Employee: ['Company ID', 'Employee ID', 'Name', 'Start date', 'Hourly wage'],
-  'Connect customer': ['Account number', 'Transformer ID'],
+type Field = { name: string; label: string; kind?: 'text' | 'number' | 'date' | 'select'; optional?: boolean };
+const n = (name: string, label: string): Field => ({ name, label });
+const t = (name: string, label: string): Field => ({ name, label, kind: 'text' });
+
+const setupFields: Record<string, Field[]> = {
+  Company: [t('longName', 'Company name'), t('shortName', 'Short name'), n('rate', 'Standard rate')],
+  Plant: [n('companyId', 'Company ID'), n('plantId', 'Plant ID'), n('x', 'X coordinate'), n('y', 'Y coordinate'), n('buildCost', 'Build cost'), n('generationCostPerKWh', 'Generation cost per kWh')],
+  Substation: [n('plantId', 'Plant ID'), n('substationId', 'Substation ID'), n('x', 'X coordinate'), n('y', 'Y coordinate'), n('buildCost', 'Build cost'), n('maintenanceCost', 'Maintenance cost')],
+  Transformer: [n('substationId', 'Substation ID'), n('transformerId', 'Transformer ID'), n('x', 'X coordinate'), n('y', 'Y coordinate'), n('installCost', 'Install cost'), n('maintenanceCost', 'Maintenance cost')],
+  Customer: [n('companyId', 'Company ID'), n('accountNumber', 'Account number'), t('name', 'Name'), t('type', 'Customer type'), n('x', 'X coordinate'), n('y', 'Y coordinate'), { ...n('customRate', 'Custom rate'), optional: true }],
+  Employee: [n('companyId', 'Company ID'), n('employeeId', 'Employee ID'), t('name', 'Name'), { name: 'startDate', label: 'Start date', kind: 'date' }, n('hourlyWage', 'Hourly wage')],
+  'Connect customer': [n('accountNumber', 'Account number'), n('transformerId', 'Transformer ID')],
 };
-
-const issueFields: Record<string, string[]> = {
-  'Create Issue': ['Company ID', 'Issue ID', 'Equipment type', 'Equipment ID', 'Hours required', 'Material cost'],
-  'Dispatch Employee': ['Issue ID', 'Employee ID'],
-  'Resolve Issue': ['Issue ID'],
+const issueFields: Record<string, Field[]> = {
+  'Create Issue': [n('companyId', 'Company ID'), n('issueId', 'Issue ID'), { name: 'equipmentType', label: 'Equipment type', kind: 'select' }, n('equipmentId', 'Equipment ID'), n('hoursRequired', 'Hours required'), n('materialCost', 'Material cost')],
+  'Dispatch Employee': [n('issueId', 'Issue ID'), n('employeeId', 'Employee ID')],
+  'Resolve Issue': [n('issueId', 'Issue ID')],
 };
+const powerFields = [n('accountNumber', 'Account number'), n('kWh', 'Requested kWh')];
+const billingFields = [n('companyId', 'Company ID')];
 
-const textFields = new Set(['Company name', 'Short name', 'Name', 'Customer type']);
-const equipmentTypes = ['POWER_PLANT', 'SUBSTATION', 'TRANSFORMER'];
+function DashboardFields({ fields }: { fields: Field[] }) {
+  return <div className="dashboard-fields">
+    {fields.map(field => <label key={field.name}>{field.label}
+      {field.kind === 'select'
+        ? <select name={field.name} required><option value="">Select equipment type</option>
+            {['POWER_PLANT', 'SUBSTATION', 'TRANSFORMER'].map(type => <option key={type} value={type}>{type}</option>)}
+          </select>
+        : <input name={field.name} type={field.kind ?? 'number'} required={!field.optional}
+            step={field.kind === 'number' ? 'any' : undefined} />}
+    </label>)}
+  </div>;
+}
 
-function DashboardFields({ labels }: { labels: string[] }) {
-  return (
-    <div className="dashboard-fields">
-      {labels.map(label => (
-        <label key={label}>
-          {label}
-          {label === 'Equipment type' ? (
-            <select defaultValue="">
-              <option value="" disabled>Select equipment type</option>
-              {equipmentTypes.map(type => <option key={type}>{type}</option>)}
-            </select>
-          ) : (
-            <input
-              type={label === 'Start date' ? 'date' : textFields.has(label) ? 'text' : 'number'}
-              step={label.includes('cost') || label.includes('rate') || label === 'Hourly wage' || label === 'Requested kWh' || label === 'Hours required' ? 'any' : undefined}
-            />
-          )}
-        </label>
-      ))}
-    </div>
-  );
+function values(fields: Field[], data: FormData): Record<string, string | number | null> {
+  const result: Record<string, string | number | null> = {};
+  for (const field of fields) {
+    const raw = String(data.get(field.name) ?? '').trim();
+    result[field.name] = field.kind === 'text' || field.kind === 'date' || field.kind === 'select'
+      ? raw : raw === '' ? null : Number(raw);
+  }
+  return result;
+}
+
+// Most controller actions return HTTP 200 with no body. Only Company returns JSON.
+async function send(path: string, method: 'POST' | 'PUT', body?: object): Promise<unknown> {
+  const response = await fetch('http://localhost:8080/api' + path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await response.text();
+  let result: { message?: string; longName?: string; companyId?: number } = {};
+  if (text) {
+    try { result = JSON.parse(text); } catch { /* Use HTTP status when the server returns non-JSON. */ }
+  }
+  if (!response.ok) throw new Error(result.message || 'Request failed (HTTP ' + response.status + ').');
+  return result;
 }
 
 function Dashboard({ username, onSignOut }: { username: string; onSignOut: () => void }) {
   const [setupType, setSetupType] = useState('Company');
   const [issueAction, setIssueAction] = useState('Create Issue');
-
   const [actionMessage, setActionMessage] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  async function createCompany(event: SyntheticEvent<HTMLFormElement>) {
+  async function perform(event: SyntheticEvent<HTMLFormElement>, path: string, method: 'POST' | 'PUT', body?: object) {
     event.preventDefault();
-
     const form = event.currentTarget;
-    const fields = new FormData(form);
-    setActionMessage('Creating company...');
-
+    setBusy(true);
+    setActionMessage('Submitting...');
     try {
-      const response = await fetch('http://localhost:8080/api/companies', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          longName: fields.get('longName'),
-          shortName: fields.get('shortName'),
-          rate: Number(fields.get('rate')),
-        }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        setActionMessage(result.message ?? 'Could not create company.');
-        return;
-      }
-
-      setActionMessage(
-        `Created ${result.longName} (ID ${result.companyId}).`
-      );
+      const response = await send(path, method, body) as { longName?: string; companyId?: number };
+      setActionMessage(response.longName
+        ? 'Created ' + response.longName + ' (ID ' + response.companyId + ').'
+        : 'Action completed successfully.');
       form.reset();
-    } catch {
-      setActionMessage('Could not reach the backend.');
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Could not reach the backend.');
+    } finally {
+      setBusy(false);
     }
   }
 
+  function submitSetup(event: SyntheticEvent<HTMLFormElement>) {
+    const v = values(setupFields[setupType], new FormData(event.currentTarget));
+    let path = '';
+    let method: 'POST' | 'PUT' = 'POST';
+    let body: object;
+    switch (setupType) {
+      case 'Company':
+        path = '/companies';
+        body = { longName: v.longName, shortName: v.shortName, rate: v.rate };
+        break;
+      case 'Plant':
+        path = '/companies/' + v.companyId + '/plants';
+        body = { plantId: v.plantId, x: v.x, y: v.y, buildCost: v.buildCost, generationCostPerKWh: v.generationCostPerKWh };
+        break;
+      case 'Substation':
+        path = '/plants/' + v.plantId + '/substations';
+        body = { id: v.substationId, x: v.x, y: v.y, buildCost: v.buildCost, maintenanceCost: v.maintenanceCost };
+        break;
+      case 'Transformer':
+        path = '/substations/' + v.substationId + '/transformers';
+        body = { id: v.transformerId, x: v.x, y: v.y, buildCost: v.installCost, maintenanceCost: v.maintenanceCost };
+        break;
+      case 'Customer':
+        path = '/companies/' + v.companyId + '/customers';
+        body = { accountNumber: v.accountNumber, name: v.name, type: v.type, x: v.x, y: v.y, customRate: v.customRate };
+        break;
+      case 'Employee':
+        path = '/companies/' + v.companyId + '/employees';
+        body = { employeeId: v.employeeId, name: v.name, startDate: v.startDate, hourlyWage: v.hourlyWage };
+        break;
+      case 'Connect customer':
+        path = '/customers/' + v.accountNumber + '/transformer';
+        method = 'PUT';
+        body = { transformerId: v.transformerId };
+        break;
+      default:
+        event.preventDefault();
+        return;
+    }
+    void perform(event, path, method, body);
+  }
 
-  return (
-    <main className="card dashboard">
-      <header className="dashboard-header">
-        <div>
-          <h1>Power Grid</h1>
-          <p>Signed in as {username}</p>
-        </div>
-        <button type="button" onClick={onSignOut}>Sign out</button>
-      </header>
-      {actionMessage && (
-        <p className="dashboard-status" role="status">{actionMessage}</p>
-      )}
+  function submitIssue(event: SyntheticEvent<HTMLFormElement>) {
+    const v = values(issueFields[issueAction], new FormData(event.currentTarget));
+    if (issueAction === 'Create Issue') {
+      void perform(event, '/companies/' + v.companyId + '/issues', 'POST', {
+        issueId: v.issueId, equipmentType: v.equipmentType, equipmentId: v.equipmentId,
+        hoursRequired: v.hoursRequired, materialCost: v.materialCost,
+      });
+    } else if (issueAction === 'Dispatch Employee') {
+      void perform(event, '/issues/' + v.issueId + '/dispatch', 'POST', { employeeId: v.employeeId });
+    } else {
+      void perform(event, '/issues/' + v.issueId + '/resolve', 'POST');
+    }
+  }
 
-      <section className="dashboard-section">
-        <h2>Grid setup</h2>
-        <label>
-          Add to the grid
-          <select value={setupType} onChange={event => setSetupType(event.target.value)}>
-            {Object.keys(setupFields).map(type => <option key={type}>{type}</option>)}
-          </select>
-        </label>
-        {setupType === 'Company' ? (
-          <form onSubmit={createCompany}>
-            <div className="dashboard-fields">
-              <label>
-                Company name
-                <input name="longName" required />
-              </label>
+  function submitPower(event: SyntheticEvent<HTMLFormElement>) {
+    const v = values(powerFields, new FormData(event.currentTarget));
+    void perform(event, '/customers/' + v.accountNumber + '/power', 'POST', { kWh: v.kWh });
+  }
 
-              <label>
-                Short name
-                <input name="shortName" required />
-              </label>
+  function submitBilling(event: SyntheticEvent<HTMLFormElement>) {
+    const v = values(billingFields, new FormData(event.currentTarget));
+    void perform(event, '/companies/' + v.companyId + '/billing-cycle', 'POST');
+  }
 
-              <label>
-                Standard rate
-                <input
-                  name="rate"
-                  type="number"
-                  min="0"
-                  step="any"
-                  required
-                />
-              </label>
-            </div>
+  return <main className="card dashboard">
+    <header className="dashboard-header">
+      <div><h1>Power Grid</h1><p>Signed in as {username}</p></div>
+      <button type="button" onClick={onSignOut}>Sign out</button>
+    </header>
+    {actionMessage && <p className="dashboard-status" role="status">{actionMessage}</p>}
 
-            <button type="submit">Add company</button>
-          </form>
-        ) : (
-          <>
-        <DashboardFields key={setupType} labels={setupFields[setupType]} />
-        <button type="button" disabled>{setupType === 'Connect customer' ? 'Connect' : 'Add'}</button>
-        </>
-        )}
-      </section>
+    <section className="dashboard-section">
+      <h2>Grid setup</h2>
+      <label>Add to the grid
+        <select value={setupType} onChange={e => { setSetupType(e.target.value); setActionMessage(''); }}>
+          {Object.keys(setupFields).map(type => <option key={type}>{type}</option>)}
+        </select>
+      </label>
+      <form key={setupType} onSubmit={submitSetup}>
+        <DashboardFields fields={setupFields[setupType]} />
+        <button type="submit" disabled={busy}>{setupType === 'Connect customer' ? 'Connect' : 'Add'}</button>
+      </form>
+    </section>
 
-      <section className="dashboard-section">
-        <h2>Equipment issues</h2>
-        <label>
-          Issue action
-          <select value={issueAction} onChange={event => setIssueAction(event.target.value)}>
-            {Object.keys(issueFields).map(action => <option key={action}>{action}</option>)}
-          </select>
-        </label>
-        <DashboardFields key={issueAction} labels={issueFields[issueAction]} />
-        <button type="button" disabled>Submit</button>
-      </section>
+    <section className="dashboard-section">
+      <h2>Equipment issues</h2>
+      <label>Issue action
+        <select value={issueAction} onChange={e => { setIssueAction(e.target.value); setActionMessage(''); }}>
+          {Object.keys(issueFields).map(action => <option key={action}>{action}</option>)}
+        </select>
+      </label>
+      <form key={issueAction} onSubmit={submitIssue}>
+        <DashboardFields fields={issueFields[issueAction]} />
+        <button type="submit" disabled={busy}>Submit</button>
+      </form>
+    </section>
 
-      <section className="dashboard-section">
-        <h2>Billing</h2>
-        <div className="billing-actions">
-          <div>
-            <DashboardFields labels={['Account number', 'Requested kWh']} />
-            <button type="button" disabled>Request Power</button>
-          </div>
-          <div>
-            <DashboardFields labels={['Company ID']} />
-            <button type="button" disabled>End Billing Cycle</button>
-          </div>
-        </div>
-      </section>
-    </main>
-  );
+    <section className="dashboard-section">
+      <h2>Billing</h2>
+      <div className="billing-actions">
+        <form onSubmit={submitPower}>
+          <DashboardFields fields={powerFields} />
+          <button type="submit" disabled={busy}>Request Power</button>
+        </form>
+        <form onSubmit={submitBilling}>
+          <DashboardFields fields={billingFields} />
+          <button type="submit" disabled={busy}>End Billing Cycle</button>
+        </form>
+      </div>
+    </section>
+  </main>;
 }
 
 function App() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
-  const [creatingAccount, setCreatingAccount] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [creatingAccount, setCreatingAccount] = useState(false);
   const [signedInUser, setSignedInUser] = useState('');
-  
+  const [message, setMessage] = useState('');
+
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage('');
@@ -184,73 +215,50 @@ function App() {
       setMessage('Passwords do not match.');
       return;
     }
-
-    const action = creatingAccount ? 'register' : 'login';
-
     try {
-      const response = await fetch(`http://localhost:8080/api/auth/${action}`, {
+      const response = await fetch('http://localhost:8080/api/auth/' + (creatingAccount ? 'register' : 'login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
-
       const result = await response.json();
-
       if (!response.ok) {
         setMessage(result.message ?? 'The request failed.');
-        return;
-      }
-
-      if (creatingAccount) {
+      } else if (creatingAccount) {
         setCreatingAccount(false);
         setPassword('');
         setConfirmPassword('');
         setMessage('Account created. You can now sign in.');
       } else {
         setSignedInUser(result.username);
-        setMessage(`Signed in as ${result.username} (${result.role}).`);
+        setPassword('');
       }
     } catch {
       setMessage('Could not reach the backend.');
     }
   }
-  if (signedInUser) {
-    return <Dashboard username={signedInUser} onSignOut={() => setSignedInUser('')} />;
-  }
 
-  return (
-    <main className="card">
-      <h1>Power Grid</h1>
-      <p>{creatingAccount ? 'Create an account' : 'Sign in'}</p>
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="username">Username</label>
-        <input id="username" value={username} onChange={event => setUsername(event.target.value)} required />
+  if (signedInUser) return <Dashboard username={signedInUser} onSignOut={() => setSignedInUser('')} />;
 
-        <label htmlFor="password">Password</label>
-        <input id="password" type="password" value={password}
-          onChange={event => setPassword(event.target.value)} required />
-
-        {creatingAccount && (
-          <>
-            <label htmlFor="confirm-password">Confirm password</label>
-            <input id="confirm-password" type="password" value={confirmPassword}
-              onChange={event => setConfirmPassword(event.target.value)} required />
-          </>
-        )}
-
-        <button type="submit">{creatingAccount ? 'Create account' : 'Sign in'}</button>
-      </form>
-      <button className="link-button" type="button" onClick={() => {
-        setCreatingAccount(!creatingAccount);
-        setPassword('');
-        setConfirmPassword('');
-        setMessage('');
-      }}>
-        {creatingAccount ? 'Back to sign in' : 'Create an account'}
-      </button>
-      {message && <p role="status">{message}</p>}
-    </main>
-  );
+  return <main className="card">
+    <h1>Power Grid</h1>
+    <p>{creatingAccount ? 'Create an account' : 'Sign in'}</p>
+    <form onSubmit={handleSubmit}>
+      <label htmlFor="username">Username</label>
+      <input id="username" value={username} onChange={e => setUsername(e.target.value)} required />
+      <label htmlFor="password">Password</label>
+      <input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+      {creatingAccount && <>
+        <label htmlFor="confirm-password">Confirm password</label>
+        <input id="confirm-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
+      </>}
+      <button type="submit">{creatingAccount ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <button className="link-button" type="button" onClick={() => {
+      setCreatingAccount(!creatingAccount); setPassword(''); setConfirmPassword(''); setMessage('');
+    }}>{creatingAccount ? 'Back to sign in' : 'Create an account'}</button>
+    {message && <p role="status">{message}</p>}
+  </main>;
 }
 
 export default App;
