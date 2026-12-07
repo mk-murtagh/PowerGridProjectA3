@@ -47,6 +47,43 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
   const [setupType, setSetupType] = useState('Company');
   const [issueAction, setIssueAction] = useState('Create Issue');
 
+  const [actionMessage, setActionMessage] = useState('');
+
+  async function createCompany(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setActionMessage('Creating company...');
+
+    try {
+      const response = await fetch('http://localhost:8080/api/companies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          longName: fields.get('longName'),
+          shortName: fields.get('shortName'),
+          rate: Number(fields.get('rate')),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setActionMessage(result.message ?? 'Could not create company.');
+        return;
+      }
+
+      setActionMessage(
+        `Created ${result.longName} (ID ${result.companyId}).`
+      );
+      form.reset();
+    } catch {
+      setActionMessage('Could not reach the backend.');
+    }
+  }
+
+
   return (
     <main className="card dashboard">
       <header className="dashboard-header">
@@ -56,7 +93,9 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
         </div>
         <button type="button" onClick={onSignOut}>Sign out</button>
       </header>
-      <p className="dashboard-status">Grid, repair, and billing actions are waiting for the backend connection.</p>
+      {actionMessage && (
+        <p className="dashboard-status" role="status">{actionMessage}</p>
+      )}
 
       <section className="dashboard-section">
         <h2>Grid setup</h2>
@@ -66,8 +105,39 @@ function Dashboard({ username, onSignOut }: { username: string; onSignOut: () =>
             {Object.keys(setupFields).map(type => <option key={type}>{type}</option>)}
           </select>
         </label>
+        {setupType === 'Company' ? (
+          <form onSubmit={createCompany}>
+            <div className="dashboard-fields">
+              <label>
+                Company name
+                <input name="longName" required />
+              </label>
+
+              <label>
+                Short name
+                <input name="shortName" required />
+              </label>
+
+              <label>
+                Standard rate
+                <input
+                  name="rate"
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                />
+              </label>
+            </div>
+
+            <button type="submit">Add company</button>
+          </form>
+        ) : (
+          <>
         <DashboardFields key={setupType} labels={setupFields[setupType]} />
         <button type="button" disabled>{setupType === 'Connect customer' ? 'Connect' : 'Add'}</button>
+        </>
+        )}
       </section>
 
       <section className="dashboard-section">
